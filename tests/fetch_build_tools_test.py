@@ -77,7 +77,8 @@ class Installer(unittest.TestCase):
                 self.assertEqual(actual, manifest)
                 tool = output / manifest['tools']['annomod']['filename']
                 self.assertEqual(tool.read_bytes(), executable(target))
-                self.assertTrue(tool.stat().st_mode & 0o111)
+                if sys.platform != 'win32':
+                    self.assertTrue(tool.stat().st_mode & 0o111)
                 self.assertEqual(json.loads((output / 'manifest.json').read_text()), manifest)
 
     def test_bad_archive_digest_does_not_replace_existing_install(self):
