@@ -9,17 +9,6 @@ import zipfile
 import fetch_build_tools as fetch
 
 
-def native_path(path):
-    if sys.platform != 'win32':
-        return str(path)
-    absolute = os.path.abspath(path)
-    if absolute.startswith('\\\\?\\'):
-        return absolute
-    if absolute.startswith('\\\\'):
-        return '\\\\?\\UNC\\' + absolute[2:]
-    return '\\\\?\\' + absolute
-
-
 def run_build(env):
     groups = [(name, env.get(key, ''), template) for name, key, template in (
         ('normal mods', 'ANNOMOD_MODS', '{name}-{version}.zip'),
@@ -65,12 +54,12 @@ def run_build(env):
             print(f'No {name} matched; skipping', flush=True)
             continue
         print(f'::group::Build {name}', flush=True)
-        command = [str(binary), 'build', '--output', native_path(env.get('ANNOMOD_OUTPUT') or 'out')]
+        command = [str(binary), 'build', '--output', env.get('ANNOMOD_OUTPUT') or 'out']
         if package == 'true':
             command += ['--package', template]
         # Pass the resolved paths literally, never as shell code or CLI options.
         try:
-            code = subprocess.run(command + ['--', *map(native_path, paths)], check=False).returncode
+            code = subprocess.run(command + ['--', *paths], check=False).returncode
         finally:
             print('::endgroup::', flush=True)
         if code:

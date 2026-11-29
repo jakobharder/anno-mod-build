@@ -1,6 +1,5 @@
 """Group selection, packaging policy, native discovery and failure propagation."""
 import json
-import ntpath
 from pathlib import Path
 import sys
 import tempfile
@@ -18,12 +17,12 @@ class BuildActionTests(unittest.TestCase):
         self.root = Path(temporary.name).resolve()
         self.normal = str(self.root / 'normal/modinfo.json')
         self.shared = str(self.root / 'shared/modinfo.json')
-        self.env = {'ANNOMOD_ACTION_REF': 'v3.0.0-alpha.1',
+        self.env = {'ANNOMOD_ACTION_REF': 'v3.0.0-alpha.2',
                     'ANNOMOD_MODS': 'mods/**/modinfo.json', 'RUNNER_TEMP': str(self.root),
                     'GITHUB_PATH': str(self.root / 'path'), 'GITHUB_OUTPUT': str(self.root / 'outputs')}
         self.matches = {'mods/**/modinfo.json': [self.normal], 'shared/**/modinfo.json': [self.shared]}
         self.discovery_code = self.build_code = 0
-        self.install = self.enterContext(patch('build_action.fetch.install', return_value={'version': '3.0.0-alpha.1'}))
+        self.install = self.enterContext(patch('build_action.fetch.install', return_value={'version': '3.0.0-alpha.2'}))
         self.run = self.enterContext(patch('build_action.subprocess.run', side_effect=self.fake_run))
         self.log = self.enterContext(patch('build_action.print'))
 
@@ -38,21 +37,21 @@ class BuildActionTests(unittest.TestCase):
 
     def test_release_tag_defaults_and_native_literal_glob_discovery(self):
         self.assertEqual(build_action.run_build(self.env), 0)
-        directory = self.root / 'annomod-tools/v3.0.0-alpha.1'
-        self.install.assert_called_once_with('v3.0.0-alpha.1', directory)
+        directory = self.root / 'annomod-tools/v3.0.0-alpha.2'
+        self.install.assert_called_once_with('v3.0.0-alpha.2', directory)
         self.assertEqual(self.run.call_args_list[0].args[0][1:],
                          ['build', '--allow-empty', '--list-inputs', '--', 'mods/**/modinfo.json'])
-        self.assertEqual(self.builds()[0][1:], ['build', '--output', build_action.native_path('out'), '--', build_action.native_path(self.normal)])
+        self.assertEqual(self.builds()[0][1:], ['build', '--output', 'out', '--', self.normal])
         self.assertEqual(Path(self.builds()[0][0]).name, 'annomod.exe' if sys.platform == 'win32' else 'annomod')
         self.assertEqual((self.root / 'path').read_text(), str(directory) + '\n')
-        self.assertIn('version=3.0.0-alpha.1\n', (self.root / 'outputs').read_text())
+        self.assertIn('version=3.0.0-alpha.2\n', (self.root / 'outputs').read_text())
 
     def test_both_groups_use_fixed_templates_and_same_output(self):
         self.env.update(ANNOMOD_SHARED='shared/**/modinfo.json', ANNOMOD_PACKAGE='true', ANNOMOD_OUTPUT='release output')
         self.assertEqual(build_action.run_build(self.env), 0)
         self.assertEqual([command[1:] for command in self.builds()], [
-            ['build', '--output', build_action.native_path('release output'), '--package', '{name}-{version}.zip', '--', build_action.native_path(self.normal)],
-            ['build', '--output', build_action.native_path('release output'), '--package', '{id}.zip', '--', build_action.native_path(self.shared)]])
+            ['build', '--output', 'release output', '--package', '{name}-{version}.zip', '--', self.normal],
+            ['build', '--output', 'release output', '--package', '{id}.zip', '--', self.shared]])
 
     def test_false_never_packages_either_group(self):
         self.env.update(ANNOMOD_SHARED='shared/**/modinfo.json', ANNOMOD_PACKAGE='false')
@@ -64,7 +63,7 @@ class BuildActionTests(unittest.TestCase):
         self.env.pop('ANNOMOD_MODS')
         self.env.update(ANNOMOD_SHARED='shared/**/modinfo.json', ANNOMOD_PACKAGE='true')
         self.assertEqual(build_action.run_build(self.env), 0)
-        self.assertEqual(self.builds()[0][-4:], ['--package', '{id}.zip', '--', build_action.native_path(self.shared)])
+        self.assertEqual(self.builds()[0][-4:], ['--package', '{id}.zip', '--', self.shared])
 
     def test_empty_groups_skip_without_building(self):
         self.env['ANNOMOD_SHARED'] = 'shared/**/modinfo.json'
@@ -78,7 +77,7 @@ class BuildActionTests(unittest.TestCase):
         self.matches.pop('mods/**/modinfo.json')
         self.assertEqual(build_action.run_build(self.env), 0)
         self.assertEqual(len(self.builds()), 1)
-        self.assertEqual(self.builds()[0][-1], build_action.native_path(self.shared))
+        self.assertEqual(self.builds()[0][-1], self.shared)
 
     def test_overlap_rejected_before_any_build(self):
         self.env['ANNOMOD_SHARED'] = 'shared/**/modinfo.json'
@@ -108,7 +107,7 @@ class BuildActionTests(unittest.TestCase):
             with self.subTest(ref=ref):
                 self.env['ANNOMOD_ACTION_REF'] = ref
                 self.assertEqual(build_action.run_build(self.env), 0)
-                self.assertEqual(self.install.call_args.args[0], 'v3.0.0-alpha.1')
+                self.assertEqual(self.install.call_args.args[0], 'v3.0.0-alpha.2')
 
     def test_version_override_when_pinned_to_commit(self):
         self.env.update(ANNOMOD_ACTION_REF='a' * 40, ANNOMOD_VERSION='v3.0.0-alpha.2')
@@ -144,13 +143,6 @@ class BuildActionTests(unittest.TestCase):
         self.discovery_code = 1
         self.assertEqual(build_action.run_build(self.env), 1)
         self.assertEqual(self.builds(), [])
-
-    def test_windows_drive_unc_and_existing_extended_paths(self):
-        with patch('build_action.sys.platform', 'win32'), patch('build_action.os.path.abspath', side_effect=ntpath.abspath):
-            self.assertEqual(build_action.native_path('C:/mods/demo'), '\\\\?\\C:\\mods\\demo')
-            self.assertEqual(build_action.native_path('\\\\server\\share\\demo'), '\\\\?\\UNC\\server\\share\\demo')
-            path = '\\\\?\\C:\\mods\\demo'
-            self.assertEqual(build_action.native_path(path), path)
 
     def test_install_failure_does_not_start_build(self):
         self.install.side_effect = ValueError('Checksum mismatch')
