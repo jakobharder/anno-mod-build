@@ -1,0 +1,71 @@
+# Anno Mod Build
+
+Build and package Anno 1800 and Anno 117 mods with native annomod tools.
+
+```yaml
+- uses: actions/checkout@v4
+- uses: jakobharder/anno-mod-build@v1
+  with:
+    mods: "mods/**/modinfo.json"
+    shared: "shared/**/modinfo.json"
+    package: ${{ github.ref_type == 'tag' }}
+```
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `mods` | Empty | Normal-mod folder, metadata file, or native glob. |
+| `shared` | Empty | Shared-mod folder, metadata file, or native glob. |
+| `package` | `false` | Build only, or create release ZIPs and validate release notes. |
+| `output` | `out` | Built mods and optional ZIPs. |
+| `version` | Reviewed tools pin | Optional exact annomod release override. |
+
+Supply at least one of `mods` or `shared`. Either selection may match no mods;
+that group skips successfully. Selecting the same mod in both groups fails before
+building. Missing literal paths, malformed globs, and build failures fail the step.
+`package` accepts only `true` or `false`, never a filename template.
+
+Normal packages use `{name}-{version}.zip`; shared packages use `{id}.zip`.
+Keep shared ModIDs stable to preserve predictable download URLs. The version in
+normal ZIP names comes from each mod's metadata, independently of the Git tag.
+
+Recommended folders:
+
+- `mods/`: independently published normal mods.
+- `shared/`: independently published shared mods.
+- `sub/`: internal components built through their parent mod's bundles.
+
+Packaging requires `README.md` beside each selected modinfo and a nonempty
+chapter matching its `Version`, such as `## 1.2.3` or `### v1.2.3` under
+`## Changes`. Ordinary builds do not require release notes. Bundled components
+are not packaged or release-checked separately unless explicitly selected.
+
+The action sets up Python 3.12, installs and verifies native annomod, rdm4 and
+annotex tools in the runner temporary directory, and adds them to PATH. Windows
+x64, Linux x64 and macOS arm64 bundles are supported. Outputs `path` and `version`
+identify the installed tools directory and semantic version.
+
+## Version policy
+
+Action releases are independent of annomod releases. `tools.lock.json` pins
+annomod to **v3.0.0-alpha.1**; the action never downloads an implicit latest version.
+That exact release must provide the native tools bundles and checksums in
+[jakobharder/anno-mod-loader](https://github.com/jakobharder/anno-mod-loader/releases).
+The initial native tools release is a prerequisite for real builds.
+
+`@v1` tracks tested compatible action releases, which may update the reviewed
+tools pin. For reproducible builds, pin an exact action version or commit and,
+if needed, set `version` to an exact tools release tag. Converter updates may
+change output bytes, so increment mod versions when releasing changed packages.
+Custom naming and advanced build options remain available through the native CLI.
+
+Use [anno-modio-upload](https://github.com/jakobharder/anno-modio-upload) to upload
+existing GitHub release ZIPs when a release becomes stable.
+
+## Development
+
+```sh
+python -m unittest discover -s tests -p '*_test.py'
+```
+
+CI runs the tests on Windows, Linux and macOS. Test changes and a tools-pin update
+before publishing a new exact action release and moving the compatible `v1` tag.

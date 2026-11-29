@@ -1,0 +1,40 @@
+name: Build Anno mods
+description: Install matching annomod tools and build or package Anno 1800 and Anno 117 mods.
+inputs:
+  mods:
+    description: Optional normal-mod folder, metadata file or glob; packages use name-version.zip.
+    default: ''
+  shared:
+    description: Optional shared-mod folder, metadata file or glob; packages use ModID.zip.
+    default: ''
+  package:
+    description: Set to true to package both groups and check release notes; otherwise only build.
+    default: 'false'
+  output:
+    description: Directory for built mods and optional release ZIPs.
+    default: out
+  version:
+    description: Optional exact annomod release override; defaults to the reviewed tools.lock.json pin.
+    default: ''
+outputs:
+  path:
+    description: Installed build-tools directory, also added to PATH.
+    value: ${{ steps.build.outputs.path }}
+  version:
+    description: Installed semantic version without the v prefix.
+    value: ${{ steps.build.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - id: build
+      shell: bash
+      env:
+        ANNOMOD_MODS: ${{ inputs.mods }}
+        ANNOMOD_SHARED: ${{ inputs.shared }}
+        ANNOMOD_PACKAGE: ${{ inputs.package }}
+        ANNOMOD_OUTPUT: ${{ inputs.output }}
+        ANNOMOD_VERSION: ${{ inputs.version }}
+      run: python "${GITHUB_ACTION_PATH}/tools/build_action.py"
