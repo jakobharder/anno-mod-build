@@ -17,7 +17,7 @@ class BuildActionTests(unittest.TestCase):
         self.root = Path(temporary.name).resolve()
         self.normal = str(self.root / 'normal/modinfo.json')
         self.shared = str(self.root / 'shared/modinfo.json')
-        self.env = {'ANNOMOD_ACTION_REF': 'v3.0.0-alpha.2',
+        self.env = {'ANNOMOD_ACTION_REF': 'v3.0.1',
                     'ANNOMOD_MODS': 'mods/**/modinfo.json', 'RUNNER_TEMP': str(self.root),
                     'GITHUB_PATH': str(self.root / 'path'), 'GITHUB_OUTPUT': str(self.root / 'outputs')}
         self.matches = {'mods/**/modinfo.json': [self.normal], 'shared/**/modinfo.json': [self.shared]}
@@ -37,8 +37,8 @@ class BuildActionTests(unittest.TestCase):
 
     def test_release_tag_defaults_and_native_literal_glob_discovery(self):
         self.assertEqual(build_action.run_build(self.env), 0)
-        directory = self.root / 'annomod-tools/v3.0.0-alpha.2'
-        self.install.assert_called_once_with('v3.0.0-alpha.2', directory)
+        directory = self.root / 'annomod-tools/v3.0.1'
+        self.install.assert_called_once_with('v3.0.1', directory)
         self.assertEqual(self.run.call_args_list[0].args[0][1:],
                          ['build', '--allow-empty', '--list-inputs', '--', 'mods/**/modinfo.json'])
         self.assertEqual(self.builds()[0][1:], ['build', '--output', 'out', '--', self.normal])
@@ -107,7 +107,7 @@ class BuildActionTests(unittest.TestCase):
             with self.subTest(ref=ref):
                 self.env['ANNOMOD_ACTION_REF'] = ref
                 self.assertEqual(build_action.run_build(self.env), 0)
-                self.assertEqual(self.install.call_args.args[0], 'v3.0.0-alpha.2')
+                self.assertEqual(self.install.call_args.args[0], 'v3.0.1')
 
     def test_version_override_when_pinned_to_commit(self):
         self.env.update(ANNOMOD_ACTION_REF='a' * 40, ANNOMOD_VERSION='v3.0.0-alpha.2')
