@@ -47,7 +47,7 @@ identify the installed tools directory and semantic version.
 ## Version policy
 
 Action releases are independent of annomod releases. `tools.lock.json` pins
-annomod to **v3.0.0**; the action never downloads an implicit latest version.
+annomod to **v3.0.1**; the action never downloads an implicit latest version.
 That exact release must provide the native tools bundles and checksums in
 [jakobharder/anno-mod-loader](https://github.com/jakobharder/anno-mod-loader/releases).
 
