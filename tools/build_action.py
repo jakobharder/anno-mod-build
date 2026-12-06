@@ -37,8 +37,8 @@ def run_build(env):
     selections = []
     owners = {}
     output = env.get('ANNOMOD_OUTPUT') or 'out'
-    # Use native discovery so JSONC preference, brace/extglobs and symlink rules
-    # match the actual builds. Check both groups before starting either build.
+    # Keep native glob handling, but package only outermost mod roots here.
+    # Check both groups before starting either build.
     for name, pattern, template in groups:
         result = subprocess.run([str(binary), 'build', '--allow-empty', '--list-inputs',
                                  '--', pattern], capture_output=True, text=True, check=False)
@@ -48,6 +48,9 @@ def run_build(env):
         paths = json.loads(result.stdout)
         if not isinstance(paths, list) or any(not isinstance(path, str) for path in paths):
             raise ValueError('Invalid native input discovery result')
+        roots = {path: Path(path).resolve().parent for path in paths}
+        paths = [path for path in paths
+                 if not any(parent != roots[path] and parent in roots[path].parents for parent in roots.values())]
         for path in paths:
             root = Path(path).resolve().parent
             if root in owners and owners[root] != name:

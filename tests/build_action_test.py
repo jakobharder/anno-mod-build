@@ -81,6 +81,20 @@ class BuildActionTests(unittest.TestCase):
         self.assertEqual(build_action.run_build(self.env), 0)
         self.assertEqual(self.builds()[0][-4:], ['--package', '{id}.zip', '--', self.shared])
 
+    def test_nested_mods_are_not_selected_as_separate_packages(self):
+        child = str(Path(self.normal).parent / 'child/modinfo.json')
+        grandchild = str(Path(child).parent / 'grandchild/modinfo.json')
+        sibling = str(self.root / 'sibling/modinfo.json')
+        self.matches['mods/**/modinfo.json'] = [child, self.normal, grandchild, sibling]
+        self.assertEqual(build_action.run_build(self.env), 0)
+        self.assertEqual(self.builds()[0][-3:], ['--', self.normal, sibling])
+
+    def test_jsonc_nested_mods_are_not_selected_as_separate_packages(self):
+        child = str(Path(self.normal).parent / 'child/modinfo.jsonc')
+        self.matches['mods/**/modinfo.json'] = [self.normal, child]
+        self.assertEqual(build_action.run_build(self.env), 0)
+        self.assertEqual(self.builds()[0][-2:], ['--', self.normal])
+
     def test_empty_groups_skip_without_building(self):
         self.env['ANNOMOD_SHARED'] = 'shared/**/modinfo.json'
         self.matches = {}

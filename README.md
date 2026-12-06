@@ -11,8 +11,9 @@ With neither `mods` nor `shared` set, the action packages normal mods from `mods
 and shared mods from `shared/`. If neither folder exists, it uses `**/modinfo.json`
 and packages all matches as normal mods. Unmatched groups are skipped.
 
-Nested mods are copied unchanged into their parent's package, without separate
-packages or release notes. Conversions only run for the selected mod roots.
+Subfolders containing `modinfo.json` or `modinfo.jsonc` are copied in full into
+their parent's package, without separate packages or release notes. Root build
+rules are unchanged; building nested mods is not supported.
 
 | Input | Default | Purpose |
 | --- | --- | --- |
