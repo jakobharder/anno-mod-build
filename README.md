@@ -5,34 +5,37 @@ Build and package Anno 1800 and Anno 117 mods with native annomod tools.
 ```yaml
 - uses: actions/checkout@v4
 - uses: jakobharder/anno-mod-build@v1
-  with:
-    mods: "mods/**/modinfo.json"
-    shared: "shared/**/modinfo.json"
-    package: ${{ github.ref_type == 'tag' }}
 ```
+
+With neither `mods` nor `shared` set, the action packages normal mods from `mods/`
+and shared mods from `shared/`. If neither folder exists, it uses `**/modinfo.json`
+and packages all matches as normal mods. Unmatched groups are skipped.
 
 | Input | Default | Purpose |
 | --- | --- | --- |
-| `mods` | Empty | Normal-mod folder, metadata file, or native glob. |
-| `shared` | Empty | Shared-mod folder, metadata file, or native glob. |
-| `package` | `false` | Build only, or create release ZIPs and validate release notes. |
+| `mods` | Auto-discovered | Normal-mod folder, metadata file, or native glob. |
+| `shared` | Auto-discovered | Shared-mod folder, metadata file, or native glob. |
+| `package` | `true` | Create release ZIPs and validate release notes; set to `false` to build only. |
 | `output` | `out` | Built mods and optional ZIPs. |
 | `version` | Reviewed tools pin | Optional exact annomod release override. |
 
-Supply at least one of `mods` or `shared`. Either selection may match no mods;
-that group skips successfully. Selecting the same mod in both groups fails before
+Setting either input disables automatic discovery; only explicit selections are built.
+Keep internal bundled components outside those selections, e.g. in `sub/` when using
+`mods/` and `shared/`. Either selection may match no mods; that group skips successfully.
+Selecting the same mod in both groups fails before
 building. Missing literal paths, malformed globs, and build failures fail the step.
 `package` accepts only `true` or `false`, never a filename template.
+
+After all selected mods build successfully, the action runs `annomod check` on
+the output directory, using each mod's game metadata. This validates metadata,
+asset GUID registrations and ownership, XML and includes for both ordinary and
+package builds. Check failures fail the action. If neither selection matches any
+mods, the check is skipped. Patch execution checks require game data and are
+skipped here.
 
 Normal packages use `{name}-{version}.zip`; shared packages use `{id}.zip`.
 Keep shared ModIDs stable to preserve predictable download URLs. The version in
 normal ZIP names comes from each mod's metadata, independently of the Git tag.
-
-Recommended folders:
-
-- `mods/`: independently published normal mods.
-- `shared/`: independently published shared mods.
-- `sub/`: internal components built through their parent mod's bundles.
 
 Packaging requires `README.md` beside each selected modinfo and a nonempty
 chapter matching its `Version`, such as `## 1.2.3` or `### v1.2.3` under

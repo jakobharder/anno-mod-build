@@ -1,4 +1,4 @@
-"""Install pinned tools and run a build for the composite build action."""
+"""Install pinned tools, build mods and check the output for the composite action."""
 import json
 import os
 from pathlib import Path
@@ -14,7 +14,11 @@ def run_build(env):
         ('normal mods', 'ANNOMOD_MODS', '{name}-{version}.zip'),
         ('shared mods', 'ANNOMOD_SHARED', '{id}.zip')) if env.get(key, '').strip()]
     if not groups:
-        raise ValueError('At least one of the mods or shared inputs is required')
+        if Path('mods').is_dir() or Path('shared').is_dir():
+            groups = [('normal mods', 'mods/**/modinfo.json', '{name}-{version}.zip'),
+                      ('shared mods', 'shared/**/modinfo.json', '{id}.zip')]
+        else:
+            groups = [('normal mods', '**/modinfo.json', '{name}-{version}.zip')]
     package = (env.get('ANNOMOD_PACKAGE') or 'false').strip().lower()
     if package not in ('true', 'false'):
         raise ValueError('The package input must be true or false, not a filename template')
@@ -32,6 +36,7 @@ def run_build(env):
     binary = directory / ('annomod.exe' if sys.platform == 'win32' else 'annomod')
     selections = []
     owners = {}
+    output = env.get('ANNOMOD_OUTPUT') or 'out'
     # Use native discovery so JSONC preference, brace/extglobs and symlink rules
     # match the actual builds. Check both groups before starting either build.
     for name, pattern, template in groups:
@@ -54,7 +59,7 @@ def run_build(env):
             print(f'No {name} matched; skipping', flush=True)
             continue
         print(f'::group::Build {name}', flush=True)
-        command = [str(binary), 'build', '--output', env.get('ANNOMOD_OUTPUT') or 'out']
+        command = [str(binary), 'build', '--output', output]
         if package == 'true':
             command += ['--package', template]
         # Pass the resolved paths literally, never as shell code or CLI options.
@@ -64,6 +69,12 @@ def run_build(env):
             print('::endgroup::', flush=True)
         if code:
             return code
+    if any(paths for _, paths, _ in selections):
+        print('::group::Check built mods', flush=True)
+        try:
+            return subprocess.run([str(binary), 'check', '--', output], check=False).returncode
+        finally:
+            print('::endgroup::', flush=True)
     return 0
 
 

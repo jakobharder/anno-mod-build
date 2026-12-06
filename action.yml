@@ -1,15 +1,15 @@
 name: Build Anno mods
-description: Install matching annomod tools and build or package Anno 1800 and Anno 117 mods.
+description: Install matching annomod tools, build or package Anno 1800 and Anno 117 mods, and check the output.
 inputs:
   mods:
-    description: Optional normal-mod folder, metadata file or glob; packages use name-version.zip.
+    description: Optional normal-mod folder, metadata file or glob; auto-discovered when both inputs are empty. Packages use name-version.zip.
     default: ''
   shared:
-    description: Optional shared-mod folder, metadata file or glob; packages use ModID.zip.
+    description: Optional shared-mod folder, metadata file or glob; auto-discovered when both inputs are empty. Packages use ModID.zip.
     default: ''
   package:
     description: Set to true to package both groups and check release notes; otherwise only build.
-    default: 'false'
+    default: 'true'
   output:
     description: Directory for built mods and optional release ZIPs.
     default: out

@@ -1,4 +1,5 @@
 """Group selection, packaging policy, native discovery and failure propagation."""
+from contextlib import chdir
 import json
 from pathlib import Path
 import sys
@@ -15,13 +16,14 @@ class BuildActionTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix='annomod action ')
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
+        self.enterContext(chdir(self.root))
         self.normal = str(self.root / 'normal/modinfo.json')
         self.shared = str(self.root / 'shared/modinfo.json')
         self.env = {'ANNOMOD_ACTION_REF': 'v3.0.1',
                     'ANNOMOD_MODS': 'mods/**/modinfo.json', 'RUNNER_TEMP': str(self.root),
                     'GITHUB_PATH': str(self.root / 'path'), 'GITHUB_OUTPUT': str(self.root / 'outputs')}
         self.matches = {'mods/**/modinfo.json': [self.normal], 'shared/**/modinfo.json': [self.shared]}
-        self.discovery_code = self.build_code = 0
+        self.discovery_code = self.build_code = self.check_code = 0
         self.install = self.enterContext(patch('build_action.fetch.install', return_value={'version': '3.0.0-alpha.2'}))
         self.run = self.enterContext(patch('build_action.subprocess.run', side_effect=self.fake_run))
         self.log = self.enterContext(patch('build_action.print'))
@@ -30,10 +32,16 @@ class BuildActionTests(unittest.TestCase):
         if '--list-inputs' in command:
             return Mock(returncode=self.discovery_code,
                         stdout=json.dumps(self.matches.get(command[-1], [])), stderr='Discovery error')
+        if command[1] == 'check':
+            return Mock(returncode=self.check_code)
         return Mock(returncode=self.build_code)
 
     def builds(self):
-        return [call.args[0] for call in self.run.call_args_list if '--list-inputs' not in call.args[0]]
+        return [call.args[0] for call in self.run.call_args_list
+                if call.args[0][1] == 'build' and '--list-inputs' not in call.args[0]]
+
+    def checks(self):
+        return [call.args[0] for call in self.run.call_args_list if call.args[0][1] == 'check']
 
     def test_release_tag_defaults_and_native_literal_glob_discovery(self):
         self.assertEqual(build_action.run_build(self.env), 0)
@@ -52,6 +60,14 @@ class BuildActionTests(unittest.TestCase):
         self.assertEqual([command[1:] for command in self.builds()], [
             ['build', '--output', 'release output', '--package', '{name}-{version}.zip', '--', self.normal],
             ['build', '--output', 'release output', '--package', '{id}.zip', '--', self.shared]])
+        self.assertEqual([command[1:] for command in self.checks()], [['check', '--', 'release output']])
+        self.assertEqual(self.run.call_args.args[0], self.checks()[0])
+
+    def test_check_runs_without_packaging_and_propagates_failure(self):
+        self.check_code = 2
+        self.assertEqual(build_action.run_build(self.env), 2)
+        self.assertEqual([command[1:] for command in self.checks()], [['check', '--', 'out']])
+        self.log.assert_any_call('::endgroup::', flush=True)
 
     def test_false_never_packages_either_group(self):
         self.env.update(ANNOMOD_SHARED='shared/**/modinfo.json', ANNOMOD_PACKAGE='false')
@@ -120,11 +136,51 @@ class BuildActionTests(unittest.TestCase):
             build_action.run_build(self.env)
         self.install.assert_not_called()
 
-    def test_both_inputs_missing_is_a_configuration_error(self):
-        self.env.update(ANNOMOD_MODS=' ', ANNOMOD_SHARED='')
-        with self.assertRaisesRegex(ValueError, 'mods or shared'):
-            build_action.run_build(self.env)
-        self.install.assert_not_called()
+    def test_unset_inputs_use_conventional_folders_when_either_exists(self):
+        self.env.update(ANNOMOD_MODS=' ', ANNOMOD_SHARED='', ANNOMOD_PACKAGE='true')
+        self.matches['**/modinfo.json'] = ['sub/component/modinfo.json']
+        for folders in (('mods',), ('shared',), ('mods', 'shared')):
+            with self.subTest(folders=folders):
+                for folder in folders:
+                    (self.root / folder).mkdir()
+                self.matches['mods/**/modinfo.json'] = [self.normal] if 'mods' in folders else []
+                self.matches['shared/**/modinfo.json'] = [self.shared] if 'shared' in folders else []
+                self.run.reset_mock()
+                self.assertEqual(build_action.run_build(self.env), 0)
+                expected = []
+                if 'mods' in folders:
+                    expected.append(['build', '--output', 'out', '--package', '{name}-{version}.zip', '--', self.normal])
+                if 'shared' in folders:
+                    expected.append(['build', '--output', 'out', '--package', '{id}.zip', '--', self.shared])
+                self.assertEqual([command[1:] for command in self.builds()], expected)
+                self.assertFalse(any(call.args[0][-1] == '**/modinfo.json' for call in self.run.call_args_list))
+                for folder in folders:
+                    (self.root / folder).rmdir()
+
+    def test_unset_inputs_without_conventional_folders_discover_normal_mods_anywhere(self):
+        self.env.pop('ANNOMOD_MODS')
+        self.env['ANNOMOD_PACKAGE'] = 'true'
+        self.matches['**/modinfo.json'] = [self.normal]
+        self.assertEqual(build_action.run_build(self.env), 0)
+        self.assertEqual(self.run.call_args_list[0].args[0][-1], '**/modinfo.json')
+        self.assertEqual(self.builds()[0][1:],
+                         ['build', '--output', 'out', '--package', '{name}-{version}.zip', '--', self.normal])
+
+    def test_empty_conventional_folders_do_not_fall_back_to_other_mods(self):
+        self.env.pop('ANNOMOD_MODS')
+        (self.root / 'mods').mkdir()
+        self.matches = {'**/modinfo.json': [self.normal]}
+        self.assertEqual(build_action.run_build(self.env), 0)
+        self.assertEqual(self.builds(), [])
+        self.assertEqual(self.checks(), [])
+
+    def test_explicit_input_does_not_discover_other_groups(self):
+        (self.root / 'shared').mkdir()
+        self.matches['**/modinfo.json'] = [self.shared]
+        self.assertEqual(build_action.run_build(self.env), 0)
+        self.assertEqual(len(self.builds()), 1)
+        self.assertEqual(self.builds()[0][-1], self.normal)
+        self.assertEqual(len([call for call in self.run.call_args_list if '--list-inputs' in call.args[0]]), 1)
 
     def test_inputs_cannot_become_shell_commands_or_flags(self):
         self.env['ANNOMOD_MODS'] = '--force; $(touch bad)'
@@ -137,6 +193,7 @@ class BuildActionTests(unittest.TestCase):
         self.build_code = 1
         self.assertEqual(build_action.run_build(self.env), 1)
         self.assertEqual(len(self.builds()), 1)
+        self.assertEqual(self.checks(), [])
         self.log.assert_any_call('::endgroup::', flush=True)
 
     def test_discovery_failure_does_not_start_a_build(self):
