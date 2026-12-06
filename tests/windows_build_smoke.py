@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory(prefix='annomod-long-path-') as directory:
     source.mkdir(parents=True)
     (source / 'modinfo.json').write_text(json.dumps({
         'Anno': 7, 'ModID': 'long-path-test', 'Version': '1.0.0',
+        'Category': {'English': 'Test'},
         'ModName': {'English': 'Long Path'},
         'converter': [{'action': 'modinfo'}]}), encoding='utf-8')
     (source / 'README.md').write_text('## 1.0.0\n\nLong-path regression test.\n', encoding='utf-8')
