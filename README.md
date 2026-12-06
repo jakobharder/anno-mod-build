@@ -11,6 +11,9 @@ With neither `mods` nor `shared` set, the action packages normal mods from `mods
 and shared mods from `shared/`. If neither folder exists, it uses `**/modinfo.json`
 and packages all matches as normal mods. Unmatched groups are skipped.
 
+Nested mods are copied unchanged into their parent's package, without separate
+packages or release notes. Conversions only run for the selected mod roots.
+
 | Input | Default | Purpose |
 | --- | --- | --- |
 | `mods` | Auto-discovered | Normal-mod folder, metadata file, or native glob. |
@@ -50,7 +53,7 @@ identify the installed tools directory and semantic version.
 ## Version policy
 
 Action releases are independent of annomod releases. `tools.lock.json` pins
-annomod to **v3.2.1**; the action never downloads an implicit latest version.
+annomod to **v3.2.2**; the action never downloads an implicit latest version.
 That exact release must provide the native tools bundles and checksums in
 [jakobharder/anno-mod-loader](https://github.com/jakobharder/anno-mod-loader/releases).
 
